@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Ajustes{% endblock %}
+{% block content %}
+<p><a class="back" href="{{ url_for('index') }}">← Volver</a></p>
+<h1>Ajustes</h1>
+
+<section class="card">
+  <h2>Posts por tanda</h2>
+  <p class="muted">Cuántos borradores de cada tipo genera la tanda semanal (de 0 a {{ max_per_kind }}). Con 0, ese tipo no se genera.</p>
+  <form method="post" action="{{ url_for('settings_batch') }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% for k, label in kinds %}
+    <label for="n-{{ k }}">{{ label }}</label>
+    <input id="n-{{ k }}" name="{{ k }}" type="number" min="0" max="{{ max_per_kind }}" step="1" value="{{ batch[k] }}" required>
+    {% endfor %}
+    <p class="muted small">Total por tanda: <strong>{{ batch.values()|sum }}</strong> borradores. Cada uno necesita su hueco en la programación para publicarse; si hay más aprobados que huecos, esperan en la cola.</p>
+    <button class="btn primary" type="submit">Guardar cantidades</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Hashtags fijos</h2>
+  <p class="muted">Se añaden a todos los borradores nuevos con texto (carrusel, publicación y reel), detrás de los propios de cada post. Las historias no llevan hashtags.</p>
+  <form method="post" action="{{ url_for('settings_hashtags') }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label for="hashtags">Hashtags <span class="muted">(separados por espacios, comas o líneas; con o sin #; máx. {{ max_tags }})</span></label>
+    <textarea id="hashtags" name="hashtags" rows="3" autocapitalize="none" spellcheck="false">{{ ('#' ~ tags|join(' #')) if tags else '' }}</textarea>
+    <p class="muted small">Los borradores ya subidos no cambian. El máximo de Instagram es 30 hashtags por post, contando estos.</p>
+    <button class="btn primary" type="submit">Guardar hashtags</button>
+  </form>
+</section>
+{% endblock %}

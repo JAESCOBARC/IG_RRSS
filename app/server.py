@@ -29,6 +29,7 @@ import guards
 import instagram
 import schedule
 import schedule_store
+import settings_store
 import urls_store
 import video
 from schedule import KINDS
@@ -750,6 +751,44 @@ def schedule_settings():
     return redirect(url_for("schedule_page"))
 
 
+# ----------------------------------------------------------------------- ajustes ---
+
+@app.get("/admin/settings")
+@admin_required
+def settings_page():
+    with db.connect() as conn:
+        batch, tags = settings_store.get_batch(conn), settings_store.get_hashtags(conn)
+    return render_template("settings.html", batch=batch, tags=tags, max_per_kind=settings_store.MAX_PER_KIND,
+                           max_tags=settings_store.MAX_FIXED_TAGS,
+                           kinds=[(k, schedule.KIND_LABELS[k].capitalize()) for k in KINDS])
+
+
+@app.post("/admin/settings/batch")
+@admin_required
+def settings_batch():
+    check_csrf()
+    with db.connect() as conn:
+        try:
+            settings_store.save_batch(conn, request.form)
+            flash("Tamaño de la tanda guardado. Se aplica a partir de la próxima tanda.", "ok")
+        except settings_store.SettingsError as exc:
+            flash(str(exc), "error")
+    return redirect(url_for("settings_page"))
+
+
+@app.post("/admin/settings/hashtags")
+@admin_required
+def settings_hashtags():
+    check_csrf()
+    with db.connect() as conn:
+        try:
+            settings_store.save_hashtags(conn, request.form.get("hashtags", ""))
+            flash("Hashtags fijos guardados. Se añaden a los borradores nuevos (los que ya existen no cambian).", "ok")
+        except settings_store.SettingsError as exc:
+            flash(str(exc), "error")
+    return redirect(url_for("settings_page"))
+
+
 # ------------------------------------------------------------------------ URLs ---
 
 @app.get("/admin/urls")
@@ -854,6 +893,11 @@ def api_create_draft():
             tags.append(h)
     if len(tags) > MAX_HASHTAGS:
         return _bad(f"demasiados hashtags ({len(tags)}); el máximo es {MAX_HASHTAGS}")
+    if rules["caption"]:
+        with db.connect() as conn:
+            tags = settings_store.merge_hashtags(tags, settings_store.get_hashtags(conn))  # hashtags fijos
+        if len(tags) > MAX_HASHTAGS:
+            return _bad(f"demasiados hashtags con los fijos ({len(tags)}); el máximo es {MAX_HASHTAGS}")
     full = "" if kind == "historia" else build_caption(caption, tags)
     if len(full) > MAX_CAPTION:
         return _bad(f"caption demasiado largo ({len(full)} > {MAX_CAPTION})")
@@ -928,6 +972,14 @@ def api_urls():
     """URLs a promocionar (las del panel): de aquí las sortea la tanda semanal."""
     with db.connect() as conn:
         return jsonify([r["url"] for r in urls_store.list_urls(conn)])
+
+
+@app.get("/api/settings")
+@api_key_required
+def api_settings():
+    """Ajustes para la tanda semanal: borradores por tipo y hashtags fijos (el servidor los añade solo)."""
+    with db.connect() as conn:
+        return jsonify(batch=settings_store.get_batch(conn), hashtags=settings_store.get_hashtags(conn))
 
 
 @app.get("/api/posts/<pid>")

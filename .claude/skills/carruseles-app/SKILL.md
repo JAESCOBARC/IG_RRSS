@@ -204,15 +204,23 @@ perfil de Instagram si llegó a publicarse.
 
 ## Tanda semanal (los lunes)
 
-Cuando se pida «la tanda semanal», «los 4 posts de la semana», o la ejecute la
-rutina programada de los lunes, genera **4 piezas, una de cada tipo**, siguiendo el
-flujo 1-7 para cada una, más estas reglas:
+Cuando se pida «la tanda semanal», «los posts de la semana», o la ejecute la
+rutina programada de los lunes, genera las piezas que fijan los **Ajustes** del panel
+(por defecto, 4: una de cada tipo), siguiendo el flujo 1-7 para cada una, más estas reglas:
 
+0. **Ajustes:** ejecuta `python scripts/upload_draft.py --settings`. Muestra cuántos
+   borradores de cada tipo hay que generar (`carrusel`, `publicacion`, `historia`, `reel`; un 0 =
+   no generar ese tipo) y los **hashtags fijos**. Esos hashtags los añade el servidor a cada
+   borrador con texto: no los pongas en `meta.yaml` (si los repites no pasa nada, se
+   deduplican) y cuenta con ellos para el máximo de 30. Donde esta sección dice «4 piezas»,
+   léelo como «el total de los ajustes».
 1. **Contexto:** ejecuta `python scripts/upload_draft.py --recent` para ver los posts
    de las últimas semanas (tipo, título y URL). Necesita `IG_APP_URL` (y la clave, ver paso 7).
-2. **URLs al azar:** obtén 3 con `python scripts/pick_urls.py 3` (no las elijas tú: el
-   script es el que sortea). La primera es para el **carrusel**, la segunda para la
-   **historia** y la tercera para el **Reel**. Si una URL no está en `references/urls.md`, saca el dolor, la keyword y
+2. **URLs al azar:** obtén una por cada pieza que use URL (carrusel, historia y reel;
+   la publicación es un truco de Excel y no necesita) con `python scripts/pick_urls.py N`
+   (no las elijas tú: el script es el que sortea; si hay menos URLs que piezas, se repiten
+   las mínimas, con ángulos distintos). Con los ajustes por defecto: la primera es para el
+   **carrusel**, la segunda para la **historia** y la tercera para el **Reel**. Si una URL no está en `references/urls.md`, saca el dolor, la keyword y
    el CTA real de la propia página (`WebFetch`) y aplica la fórmula «[acción concreta] en
    trabajoenexcel.com». En la tanda semanal no modifiques archivos del repo.
 3. **Las 4 piezas:**

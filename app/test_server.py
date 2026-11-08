@@ -1082,6 +1082,65 @@ class PublishNowTests(Base):
         self.assertNotIn("Publicar ahora", self.client.get(f"/post/{pid}").get_data(as_text=True))
 
 
+class SettingsTests(Base):
+    """Ajustes: borradores por tanda y hashtags fijos."""
+
+    def act(self, path, **data):
+        self.login()
+        return self.client.post(path, data={"csrf": self.csrf(), **data})
+
+    def test_valores_por_defecto_en_la_api(self):
+        r = self.client.get("/api/settings", headers=API).get_json()
+        self.assertEqual(r, {"batch": {"carrusel": 1, "publicacion": 1, "historia": 1, "reel": 1}, "hashtags": []})
+        self.assertEqual(self.client.get("/api/settings").status_code, 401)
+
+    def test_guardar_cantidades(self):
+        self.act("/admin/settings/batch", carrusel="2", publicacion="0", historia="3", reel="1")
+        batch = self.client.get("/api/settings", headers=API).get_json()["batch"]
+        self.assertEqual(batch, {"carrusel": 2, "publicacion": 0, "historia": 3, "reel": 1})
+
+    def test_cantidades_no_validas_no_cambian_nada(self):
+        for bad in ("-1", "11", "abc", ""):
+            self.act("/admin/settings/batch", carrusel=bad, publicacion="1", historia="1", reel="1")
+        batch = self.client.get("/api/settings", headers=API).get_json()["batch"]
+        self.assertEqual(batch["carrusel"], 1)
+
+    def test_guardar_hashtags_limpia_y_sin_repetidos(self):
+        self.act("/admin/settings/hashtags", hashtags="#TrabajoEnExcel, excel\n#excel  clasesdeexcel")
+        tags = self.client.get("/api/settings", headers=API).get_json()["hashtags"]
+        self.assertEqual(tags, ["TrabajoEnExcel", "excel", "clasesdeexcel"])
+        self.act("/admin/settings/hashtags", hashtags="con-guion")
+        self.act("/admin/settings/hashtags", hashtags=" ".join(f"t{i}" for i in range(16)))
+        self.assertEqual(self.client.get("/api/settings", headers=API).get_json()["hashtags"], tags)
+
+    def test_hashtags_fijos_se_añaden_a_los_borradores_con_texto(self):
+        self.act("/admin/settings/hashtags", hashtags="#fijo1 #Excel")
+        for kind in ("carrusel", "publicacion", "reel"):
+            pid = self.draft(kind)  # el formulario trae ["excel", "productividad"]
+            with db.connect() as conn:
+                post = db.one(conn, "SELECT hashtags FROM posts WHERE id = %s", (pid,))
+            self.assertEqual(json.loads(post["hashtags"]), ["excel", "productividad", "fijo1"], kind)
+
+    def test_la_historia_no_lleva_hashtags_fijos(self):
+        self.act("/admin/settings/hashtags", hashtags="#fijo1")
+        pid = self.draft("historia")
+        with db.connect() as conn:
+            self.assertEqual(db.one(conn, "SELECT hashtags FROM posts WHERE id = %s", (pid,))["hashtags"], "[]")
+
+    def test_con_los_fijos_no_se_pasa_de_30(self):
+        self.act("/admin/settings/hashtags", hashtags=" ".join(f"f{i}" for i in range(10)))
+        r = self.upload(hashtags=json.dumps([f"t{i}" for i in range(25)]))
+        self.assertEqual(r.status_code, 422)
+
+    def test_solo_admin_y_la_pagina_carga(self):
+        self.login()
+        html = self.client.get("/admin/settings").get_data(as_text=True)
+        self.assertIn("Posts por tanda", html)
+        self.assertIn("Hashtags fijos", html)
+        anon = server.app.test_client()
+        self.assertEqual(anon.get("/admin/settings").status_code, 302)
+
+
 class UrlsTests(Base):
     """URLs a promocionar: se editan desde el panel y la API las sirve."""
 

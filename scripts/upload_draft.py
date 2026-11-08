@@ -4,6 +4,7 @@
 Uso:
   python scripts/upload_draft.py CARPETA [--spec spec.json] [--keep]
   python scripts/upload_draft.py --recent      # lista los posts recientes (para no repetir temas)
+  python scripts/upload_draft.py --settings    # posts por tipo en la tanda y hashtags fijos (panel → Ajustes)
 
 CARPETA contiene slide-01.jpg, slide-02.jpg... (o, en un reel, video.mp4) y meta.yaml con:
   kind (carrusel | publicacion | historia | reel; por defecto carrusel), title, caption,
@@ -57,6 +58,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Sube un borrador a la app de aprobación")
     parser.add_argument("folder", type=Path, nargs="?")
     parser.add_argument("--recent", action="store_true", help="listar los posts recientes y salir")
+    parser.add_argument("--settings", action="store_true", help="mostrar los ajustes de la tanda y salir")
     parser.add_argument("--spec", type=Path, help="JSON de las slides (para mostrar su texto)")
     parser.add_argument("--keep", action="store_true", help="no borrar las imágenes locales tras subir")
     args = parser.parse_args()
@@ -69,6 +71,17 @@ def main() -> int:
     # Sin clave local no se envía cabecera: en la nube la añade el proxy del entorno.
     headers = {"Authorization": f"Bearer {key}"} if key else {}
 
+    if args.settings:
+        resp = requests.get(f"{base}/api/settings", headers=headers, timeout=120)
+        if resp.status_code != 200:
+            print(f"[FALLO] {resp.status_code}: {resp.text[:200]}", file=sys.stderr)
+            return 1
+        cfg = resp.json()
+        for kind, n in cfg["batch"].items():
+            print(f"{kind}: {n}")
+        print("hashtags fijos (el servidor los añade solo; no los repitas): "
+              + (" ".join("#" + t for t in cfg["hashtags"]) or "(ninguno)"))
+        return 0
     if args.recent:
         resp = requests.get(f"{base}/api/posts", headers=headers, params={"limit": 40}, timeout=120)
         if resp.status_code == 401:
@@ -83,7 +96,7 @@ def main() -> int:
                   f"{post['title']}  |  {post.get('source_url') or ''}")
         return 0
     if not args.folder:
-        parser.error("indica CARPETA o usa --recent")
+        parser.error("indica CARPETA o usa --recent / --settings")
 
     images = sorted(args.folder.glob("slide-*.jpg")) or sorted(args.folder.glob("video.mp4"))
     meta_path = args.folder / "meta.yaml"

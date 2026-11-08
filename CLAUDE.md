@@ -42,6 +42,12 @@ sortean de esa lista con `scripts/pick_urls.py` y no se repiten temas recientes;
 antes del martes 15:30; la publicación y la historia, antes del jueves 19:00). La skill
 termina subiendo el borrador y dándole al usuario el enlace del panel.
 
+## Ajustes (panel → Ajustes, solo admin)
+- **Posts por tanda:** cuántos borradores de cada tipo genera la rutina semanal (0-10; por defecto 1 de cada).
+  La skill los lee con `scripts/upload_draft.py --settings` (API: `GET /api/settings`).
+- **Hashtags fijos:** el servidor los añade a todo borrador nuevo con texto (no a historias), tras los
+  propios del post y respetando el tope de 30. Máx. 15 fijos. No cambian los borradores ya subidos.
+
 ## Reglas
 - **CTA prohibido:** nunca crear ni publicar slides o captions del tipo «Comenta X
   y te dejo el link», «link en la bio/descripción» ni «escríbeme por DM». El CTA
@@ -86,3 +92,6 @@ termina subiendo el borrador y dándole al usuario el enlace del panel.
   es secreto). App de Meta: «Carruseles y Post».
 - Pendiente conocido: un token anterior quedó visible en el commit `7dc2497`
   (por haber cruzado los secrets). Sin revocar por decisión del usuario.
+
+## actualización
+simepre harás commit y push
