@@ -93,6 +93,7 @@ borrado de imágenes, ocultación de credenciales en errores, renovación de tok
 | Límites de los planes gratuitos | Render gratuito: se duerme (~1 min de despertar) y su documentación desaconseja producción; Neon: sin comprobar cuotas |
 | GitHub desactiva workflows programados tras 60 días sin actividad | El workflow intenta reactivarse solo; sin verificar |
 | **Usuarios y programación editable** (versión 3) | Solo probados en local (SQLite). Sin desplegar ni probar en Render/Neon (Postgres): tras desplegar, comprobar que crea las tablas, que siembra la programación y que el primer hueco real publica |
+| **Ajustes** (tanda por tipo y hashtags fijos) | Solo probados en local: 101 pruebas en verde. Sin desplegar ni ver en Render/Neon (como Render no despliega solo, hace falta *Manual Deploy*). Comprobar: que la pestaña Ajustes carga, que un borrador nuevo lleva los hashtags fijos y que la rutina del lunes lee `--settings` (su entorno necesita acceso a `/api/settings`) |
 | ~~URLs editables y «Publicar ahora»~~ (versión 4) | **Verificado en producción** (Render/Neon) por el usuario: el panel de URLs y «Publicar ahora» funcionan |
 | Repo dentro de OneDrive | Riesgo de conflictos de sincronización con `.git`; recomendado moverlo fuera |
 
@@ -137,3 +138,4 @@ borrado de imágenes, ocultación de credenciales en errores, renovación de tok
 | `2627689` | **Rediseño visual**: estilo oscuro con acento lima (`#D4FF3F`), Inter Tight Black, botones en píldora. Carrusel negro/verde tinta, publicación negra, historia lima. Verificado por el usuario: la rutina de la nube, con la red permitida para trabajoenexcel.com, lee las páginas y genera la tanda con el diseño nuevo; los borradores se ven bien en el panel |
 | `f4d6f80` | Regla de ortografía y mayúsculas en la skill, panel **URLs** editable (`/api/urls`) y botón **Publicar ahora** |
 | `f90f05e` | La historia vuelve a fondo lima con letra negra (se probó verde tinta y se descartó) |
+| `5eafd48` | **Ajustes** en el panel (solo admin): borradores por tipo en la tanda (0–10, por defecto 1) y hashtags fijos (máx. 15, los añade el servidor a carrusel, publicación y reel; no a historias). `GET /api/settings`, `upload_draft.py --settings` y skill actualizada |
