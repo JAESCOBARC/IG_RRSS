@@ -10,6 +10,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 _TMP = tempfile.mkdtemp()
 _CARRUSEL_ONLY = os.path.join(_TMP, "solo_carrusel.txt")
@@ -559,6 +560,49 @@ class QueueTests(Base):
         self.assertEqual(r.status_code, 500)
         self.login()
         self.assertIn("no es válida", self.client.get("/").get_data(as_text=True))
+
+
+class CarruselConMusicaTests(Base):
+    def form(self, *blobs):
+        data = draft_form("carrusel")
+        data["slides"] = [(io.BytesIO(b), f"slide-{i}.mp4") for i, b in enumerate(blobs, 1)]
+        return data
+
+    def send(self, data):
+        return self.client.post("/api/drafts", headers=API,
+                                data=data, content_type="multipart/form-data")
+
+    def test_se_sube_se_ve_y_admite_tramos(self):
+        clip = mp4(8, (1080, 1350))
+        r = self.send(self.form(clip, clip))
+        self.assertEqual(r.status_code, 201, r.get_json())
+        pid = r.get_json()["id"]
+        self.login()
+        page = self.client.get(f"/post/{pid}")
+        self.assertIn(f"/media/{pid}/1.mp4", page.get_data(as_text=True))
+        self.assertIn("media-src 'self'", page.headers["Content-Security-Policy"])
+        self.assertIn(f"/media/{pid}/0.mp4", self.client.get("/").get_data(as_text=True))
+        part = self.client.get(f"/media/{pid}/0.mp4", headers={"Range": "bytes=0-9"})
+        self.assertEqual((part.status_code, len(part.data)), (206, 10))
+
+    def test_valida_los_videos(self):
+        good = mp4(8, (1080, 1350))
+        self.assertEqual(self.send(self.form(good, mp4(8, (1080, 1920)))).status_code, 422)  # 9:16
+        self.assertEqual(self.send(self.form(good, mp4(1, (1080, 1350)))).status_code, 422)  # 1 s
+        self.assertEqual(self.send(self.form(good, jpeg())).status_code, 422)                # mezcla
+
+    def test_instagram_publica_hijos_de_video(self):
+        calls = []
+
+        def fake(method, path, token, **params):
+            calls.append(params)
+            return {"id": str(len(calls)), "status_code": "FINISHED", "permalink": ""}
+
+        with mock.patch.object(instagram, "api_call", fake):
+            instagram.publish(["https://app/0.mp4", "https://app/1.mp4"], "texto", "U", "T")
+        children = [c for c in calls if c.get("is_carousel_item")]
+        self.assertEqual([(c["media_type"], c["video_url"]) for c in children],
+                         [("VIDEO", "https://app/0.mp4"), ("VIDEO", "https://app/1.mp4")])
 
 
 class ReelTests(Base):

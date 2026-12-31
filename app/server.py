@@ -163,7 +163,7 @@ def security_headers(resp):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'none'; img-src 'self' data:; style-src 'self'; "
+        "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'self'; "
         "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     if request.endpoint not in ("static", "media"):
         resp.headers["Cache-Control"] = "no-store"
@@ -213,6 +213,12 @@ def jpeg_size(data: bytes):
             return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
         i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
     return None
+
+
+def media_exts(conn, pid: str) -> list[str]:
+    """Extensión de cada archivo del post («jpg» o «mp4»), por orden, leyendo solo su cabecera."""
+    rows = db.query(conn, "SELECT substr(data, 5, 4) AS head FROM images WHERE post_id = %s ORDER BY position", (pid,))
+    return ["mp4" if bytes(r["head"]) == b"ftyp" else "jpg" for r in rows]
 
 
 def is_stuck(post: dict) -> bool:
@@ -348,10 +354,14 @@ def index():
     with db.connect() as conn:
         rows = db.query(conn, (
             "SELECT p.id, p.title, p.status, p.kind, p.created_at, p.approved_at, p.published_at, p.permalink, p.updated_at, "
-            "(SELECT COUNT(*) FROM images i WHERE i.post_id = p.id) AS n_images "
+            "(SELECT COUNT(*) FROM images i WHERE i.post_id = p.id) AS n_images, "
+            "(SELECT substr(i.data, 5, 4) FROM images i WHERE i.post_id = p.id AND i.position = 0) AS head "
             "FROM posts p ORDER BY p.created_at DESC LIMIT 100"))
         refreshed = db.kv_get(conn, "ig_token_refreshed_at")
         queue = _queue_context(conn)
+    for r in rows:
+        head = r.pop("head")
+        r["is_video"] = head is not None and bytes(head) == b"ftyp"
     groups = {s: [r for r in rows if r["status"] == s]
               for s in ("draft", "approved", "publishing", "failed", "published", "rejected")}
     groups["approved"].sort(key=lambda r: r["approved_at"] or "")
@@ -370,17 +380,17 @@ def _load_post(conn, pid: str) -> dict:
 def post_page(pid):
     with db.connect() as conn:
         post = _load_post(conn, pid)
-        n_images = db.one(conn, "SELECT COUNT(*) AS n FROM images WHERE post_id = %s", (pid,))["n"]
+        exts = media_exts(conn, pid)
         queue = _queue_context(conn)
     violations = guards.check(post["caption_full"], *post["slides_text"])
-    return render_template("post.html", post=post, n_images=n_images, violations=violations, queue=queue,
+    return render_template("post.html", post=post, exts=exts, n_images=len(exts), violations=violations, queue=queue,
                            refresh=post["status"] == "publishing" and not is_stuck(post))
 
 
 @app.get("/media/<pid>/<int:n>.mp4", endpoint="media_video")
 @app.get("/media/<pid>/<int:n>.jpg")
 def media(pid, n):
-    """Imagen (o vídeo, en un Reel) de un borrador. Pública SOLO mientras se publica (Instagram las descarga);
+    """Imagen o vídeo (Reel o carrusel con música) de un borrador. Pública SOLO mientras se publica (Instagram las descarga);
     fuera de esa ventana solo la ve quien ha iniciado sesión."""
     with db.connect() as conn:
         row = db.one(conn, (
@@ -393,8 +403,12 @@ def media(pid, n):
     is_video = data[4:8] == b"ftyp"
     if is_video != request.path.endswith(".mp4"):
         abort(404)
-    return Response(data, mimetype="video/mp4" if is_video else "image/jpeg",
+    resp = Response(data, mimetype="video/mp4" if is_video else "image/jpeg",
                     headers={"Cache-Control": "private, no-store", "Accept-Ranges": "none"})
+    if is_video and row["status"] != "publishing":   # el panel (Safari/iOS) pide el vídeo por tramos
+        resp.headers.pop("Accept-Ranges")
+        resp.make_conditional(request, accept_ranges=True, complete_length=len(data))
+    return resp
 
 
 def _set_status(conn, pid: str, allowed_from: tuple[str, ...], status: str, error=None) -> bool:
@@ -563,16 +577,15 @@ def _publish_worker(pid: str, base_url: str) -> None:
         with db.connect() as conn:
             maybe_refresh_token(conn)
             post = _load_post(conn, pid)
-            n = db.one(conn, "SELECT COUNT(*) AS n FROM images WHERE post_id = %s", (pid,))["n"]
+            exts = media_exts(conn, pid)
             token = get_token(conn)
         if guards.check(post["caption_full"], *post["slides_text"]):
             raise ValueError("el contenido incumple la restricción de CTA")
-        if not n:
+        if not exts:
             raise ValueError("el post no tiene imágenes")
         user_id = os.environ.get("IG_USER_ID", "")
         hidden = [token, user_id]
-        ext = "mp4" if post["kind"] == "reel" else "jpg"
-        urls = [f"{base_url}/media/{pid}/{i}.{ext}" for i in range(n)]
+        urls = [f"{base_url}/media/{pid}/{i}.{ext}" for i, ext in enumerate(exts)]
         result = instagram.publish(urls, post["caption_full"], user_id, token, kind=post["kind"])
     except Exception as exc:  # noqa: BLE001 - cualquier fallo deja el post en "failed"
         with db.connect() as conn:
@@ -841,8 +854,8 @@ def _bad(message: str, code: int = 422):
     return jsonify(error=message), code
 
 
-def _check_video(name: str, data: bytes) -> str | None:
-    """Motivo por el que el MP4 no vale para un Reel (None si está bien)."""
+def _check_video(name: str, data: bytes, kind: str = "reel") -> str | None:
+    """Motivo por el que el MP4 no vale para un Reel o una slide de carrusel (None si está bien)."""
     if len(data) > MAX_VIDEO_BYTES:
         return f"{name}: supera los {MAX_VIDEO_BYTES // 2**20} MB"
     info = video.mp4_info(data)
@@ -852,11 +865,12 @@ def _check_video(name: str, data: bytes) -> str | None:
         return f"{name}: el vídeo debe ir en H.264"
     lo, hi = VIDEO_SECONDS
     if not lo <= info["seconds"] <= hi:
-        return f"{name}: dura {info['seconds']:.1f} s; un Reel debe durar entre {lo:g} y 30 s"
-    rmin, rmax = STORY_RATIO
+        return f"{name}: dura {info['seconds']:.1f} s; debe durar entre {lo:g} y 30 s"
+    rmin, rmax = KIND_RULES[kind]["ratio"]
     ratio = info["width"] / info["height"]
     if not rmin - RATIO_TOL <= ratio <= rmax + RATIO_TOL:
-        return f"{name}: proporción {info['width']}x{info['height']} no válida para reel; debe ser 9:16 (1080x1920)"
+        expected = "9:16 (1080x1920)" if kind == "reel" else "entre 4:5 y 1,91:1 (por ejemplo 1080x1350)"
+        return f"{name}: proporción {info['width']}x{info['height']} no válida para {kind}; debe ser {expected}"
     return None
 
 
@@ -909,25 +923,29 @@ def api_create_draft():
         return _bad(f"un {kind} lleva " + (f"{lo} {what}" if lo == hi == 1 else f"entre {lo} y {hi} imágenes")
                     + f" (recibidas: {len(files)})")
     images = []
-    for f in files:
-        data = f.read()
-        if rules.get("video"):
-            problem = _check_video(f.filename, data)
+    blobs = [(f.filename, f.read()) for f in files]
+    # un carrusel puede llevar música: entonces todas sus slides son vídeos
+    music = kind == "carrusel" and any(d[4:8] == b"ftyp" for _, d in blobs)
+    if music and sum(len(d) for _, d in blobs) > MAX_VIDEO_BYTES:
+        return _bad(f"los vídeos del carrusel suman más de {MAX_VIDEO_BYTES // 2**20} MB")
+    for name, data in blobs:
+        if rules.get("video") or music:
+            problem = _check_video(name, data, kind)
             if problem:
                 return _bad(problem)
             images.append(data)
             continue
         if not data.startswith(b"\xff\xd8\xff"):
-            return _bad(f"{f.filename}: no es un JPEG (Instagram solo acepta JPEG)")
+            return _bad(f"{name}: no es un JPEG (Instagram solo acepta JPEG)")
         if len(data) > MAX_IMAGE_BYTES:
-            return _bad(f"{f.filename}: supera los 8 MB de Instagram")
+            return _bad(f"{name}: supera los 8 MB de Instagram")
         size = jpeg_size(data)
         if not size:
-            return _bad(f"{f.filename}: no se pudo leer el tamaño de la imagen")
+            return _bad(f"{name}: no se pudo leer el tamaño de la imagen")
         ratio, (rmin, rmax) = size[0] / size[1], rules["ratio"]
         if not rmin - RATIO_TOL <= ratio <= rmax + RATIO_TOL:
             expected = "9:16 (1080x1920)" if kind == "historia" else "entre 4:5 y 1,91:1 (por ejemplo 1080x1350)"
-            return _bad(f"{f.filename}: proporción {size[0]}x{size[1]} no válida para {kind}; debe ser {expected}")
+            return _bad(f"{name}: proporción {size[0]}x{size[1]} no válida para {kind}; debe ser {expected}")
         images.append(data)
 
     violations = guards.check(full, *[str(t) for t in slides_text])

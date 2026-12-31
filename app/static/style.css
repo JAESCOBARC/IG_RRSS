@@ -221,6 +221,8 @@ input:disabled, select:disabled { background: var(--bg); color: var(--muted); cu
 .slides.kind-historia img { aspect-ratio: 9 / 16; }
 .slides.kind-publicacion figure { flex: 0 0 min(86vw, 360px); }
 .slides video { width: 100%; aspect-ratio: 9 / 16; display: block; border-radius: var(--r-sm); background: #0A0A0A; }
+.slides.kind-carrusel video { aspect-ratio: 4 / 5; }
+.post-card.k-carrusel video { aspect-ratio: 4 / 5; }
 .post-card.k-historia img, .post-card.k-historia .noimg, .post-card.k-reel video { aspect-ratio: 9 / 16; }
 .post-card video { width: 100%; object-fit: cover; display: block; background: #0A0A0A; }
 

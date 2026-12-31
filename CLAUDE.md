@@ -73,10 +73,10 @@ termina subiendo el borrador y dándole al usuario el enlace del panel.
   cualquiera que use el entorno). No se pegan en el chat.
 - Máximo 2200 caracteres de caption y 30 hashtags (la skill usa 3-6). **Las historias no
   llevan caption ni hashtags** (la API no los admite): todo el mensaje va en la imagen.
-- **Tipos e imágenes:** carrusel 2-10 imágenes y publicación/historia 1 sola; feed 4:5
+- **Tipos e imágenes:** carrusel 2-10 slides (con música: cada slide es un MP4; todas vídeo o todas imagen) y publicación/historia 1 sola imagen; feed 4:5
   (1080x1350) e historia 9:16 (1080x1920). Reel: 1 vídeo MP4 H.264 9:16 (1080x1920) de 3-30 s y ≤ 40 MB.
   La app rechaza lo que no cumpla.
-- **Música de los Reels:** solo la pista original que sintetiza `reel_gen.py` (sin samples ni
+- **Música de Reels y carruseles:** solo las pistas originales que sintetiza `reel_gen.py` (sin samples ni
   catálogos de terceros). Nunca se añade música descargada: habría que verificar su licencia.
 - Commits: mensaje corto en inglés, como los existentes.
 

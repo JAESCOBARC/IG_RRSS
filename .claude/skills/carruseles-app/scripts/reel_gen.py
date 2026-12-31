@@ -42,6 +42,7 @@ import json
 import subprocess
 import sys
 import wave
+import zlib
 from functools import partial
 from pathlib import Path
 
@@ -65,8 +66,20 @@ CHORDS = [((220.00, 261.63, 329.63), 55.00), ((174.61, 220.00, 261.63), 43.65),
           ((261.63, 329.63, 392.00), 65.41), ((196.00, 246.94, 293.66), 49.00)]
 
 
-def make_music(seconds, path, bpm=96):
+# Pistas originales distintas: (semitonos de transposición, orden de los acordes, bpm)
+TRACKS = [(0, (0, 1, 2, 3), 96), (2, (2, 3, 0, 1), 104), (-3, (0, 2, 1, 3), 88),
+          (5, (1, 3, 0, 2), 100), (-5, (2, 0, 3, 1), 92)]
+
+
+def pick_track(text, track=None):
+    """Número de pista (1-5): el pedido o, si no, uno estable según el contenido del post."""
+    return track or zlib.crc32(text.encode("utf-8")) % len(TRACKS) + 1
+
+
+def make_music(seconds, path, track=1):
     """Pista original (lo-fi suave) de `seconds` s en WAV estéreo. Solo numpy: sin samples."""
+    shift, order, bpm = TRACKS[track - 1]
+    k_pitch = 2 ** (shift / 12)
     n = int(seconds * SR)
     t = np.arange(n) / SR
     beat = 60.0 / bpm
@@ -75,7 +88,8 @@ def make_music(seconds, path, bpm=96):
     rng = np.random.default_rng(7)
 
     for b in range(int(seconds / bar) + 1):
-        triad, root = CHORDS[b % len(CHORDS)]
+        triad, root = CHORDS[order[b % len(order)]]
+        triad, root = [f * k_pitch for f in triad], root * k_pitch
         i0, i1 = int(b * bar * SR), min(int((b + 1) * bar * SR), n)
         if i0 >= n:
             break
@@ -322,6 +336,7 @@ def main():
     parser.add_argument("spec")
     parser.add_argument("out_dir")
     parser.add_argument("--no-music", action="store_true", help="pista de audio silenciosa")
+    parser.add_argument("--track", type=int, choices=range(1, len(TRACKS) + 1), help="pista 1-5")
     args = parser.parse_args()
 
     scenes = json.loads(Path(args.spec).read_text(encoding="utf-8"))
@@ -342,7 +357,9 @@ def main():
     if args.no_music:
         audio = ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
     else:
-        make_music(total, music_file)
+        track = pick_track(Path(args.spec).read_text(encoding="utf-8"), args.track)
+        print(f"música: pista original {track}")
+        make_music(total, music_file, track)
         audio = ["-i", str(music_file)]
     cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",

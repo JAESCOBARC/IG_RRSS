@@ -157,6 +157,8 @@ en producción, paso 5) y el que avisa por correo si una publicación falla.
 | Historia | 1 | 9:16 (1080x1920) | ninguno (la API no lo admite) |
 | Reel | 1 vídeo MP4 H.264, 3-30 s, ≤ 40 MB | 9:16 (1080x1920) | caption + hashtags |
 
+Un carrusel con música lleva un MP4 H.264 por slide (todas vídeo, misma proporción de feed, 3-30 s y ≤ 40 MB en total).
+
 Estados: **Por aprobar**, **En cola**, **Publicando**, **Publicado**, **Falló** (con el error;
 comprueba en Instagram que no se publicó antes de reabrirlo) y **Rechazado**.
 

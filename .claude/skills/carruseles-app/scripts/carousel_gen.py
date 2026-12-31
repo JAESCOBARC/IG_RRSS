@@ -17,7 +17,9 @@ Formatos (--format, por defecto carrusel):
     historia     1 imagen de 1080x1920 (9:16), lima con letra negra, con márgenes de seguridad
                  arriba y abajo (~250 px que Instagram tapa con su interfaz)
 
-Genera slide-01.jpg, slide-02.jpg... en la carpeta de salida.
+Genera slide-01.jpg, slide-02.jpg... en la carpeta de salida. En un carrusel, además, convierte cada
+slide en slide-XX.mp4 con música original (8 s por slide, tramos seguidos de una misma pista); los JPG
+quedan para revisarlos. --no-music genera solo las imágenes.
 
 slides.json: lista de objetos con esta forma:
 {
@@ -31,7 +33,7 @@ slides.json: lista de objetos con esta forma:
 }
 "italic" ya no es cursiva: es el color de acento (lima; sobre fondo lima, blanco sobre píldora negra).
 
-Requiere: pip install Pillow
+Requiere: pip install Pillow (y numpy imageio-ffmpeg para la música)
 """
 import argparse
 import json
@@ -210,12 +212,50 @@ def pick_theme(fmt, i, n, sdef):
     return "tinta" if i % 2 == 0 else "negro"   # intermedias: tinta en 2, 4...; negro en 3, 5...
 
 
+def add_music(out, names, seconds, spec_text, track=None):
+    """Convierte cada slide JPG en un vídeo MP4 con su tramo de una misma pista original."""
+    import subprocess
+    import wave
+
+    import imageio_ffmpeg
+    import reel_gen
+
+    track = reel_gen.pick_track(spec_text, track)
+    full = out / "_music.wav"
+    reel_gen.make_music(seconds * len(names), full, track)
+    with wave.open(str(full), "rb") as w:
+        rate, pcm = w.getframerate(), w.readframes(w.getnframes())
+    step = int(seconds * rate) * 4                        # estéreo de 16 bits
+    part = out / "_part.wav"
+    try:
+        for i, name in enumerate(names):
+            with wave.open(str(part), "wb") as w:
+                w.setnchannels(2)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(pcm[i * step:(i + 1) * step])
+            target = out / (Path(name).stem + ".mp4")
+            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
+                            "-loop", "1", "-framerate", "30", "-i", str(out / name), "-i", str(part),
+                            "-c:v", "libx264", "-tune", "stillimage", "-profile:v", "high",
+                            "-pix_fmt", "yuv420p", "-crf", "20", "-c:a", "aac", "-b:a", "128k",
+                            "-t", f"{seconds:g}", "-movflags", "+faststart", str(target)], check=True)
+            print(f"{target.name}  {seconds:g} s  {target.stat().st_size / 1e6:.2f} MB")
+    finally:
+        full.unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
+    print(f"música: pista original {track}")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Genera las imágenes JPG de un post de Instagram")
     parser.add_argument("spec")
     parser.add_argument("out_dir")
     parser.add_argument("--format", dest="fmt", choices=sorted(LAYOUTS), default="carrusel")
+    parser.add_argument("--no-music", action="store_true", help="carrusel solo con imágenes")
+    parser.add_argument("--seconds", type=float, default=8.0, help="duración de cada slide con música (3-10)")
+    parser.add_argument("--track", type=int, choices=range(1, 6), help="pista de música 1-5")
     args = parser.parse_args()
 
     out = Path(args.out_dir)
@@ -223,7 +263,12 @@ def main():
     slides = json.loads(Path(args.spec).read_text(encoding="utf-8"))
     if args.fmt != "carrusel" and len(slides) != 1:
         sys.exit(f"El formato {args.fmt} lleva exactamente 1 imagen (el JSON tiene {len(slides)}).")
+    if not 3 <= args.seconds <= 10:
+        sys.exit("--seconds debe estar entre 3 y 10.")
+    for old in out.glob("slide-*"):       # restos de una generación anterior
+        old.unlink()
     H = LAYOUTS[args.fmt]["H"]
+    names = []
     for i, sdef in enumerate(slides, start=1):
         runs = [tuple(r) for r in sdef["runs"]]
         kwargs = {k: v for k, v in sdef.items() if k not in ("runs", "theme")}
@@ -231,8 +276,12 @@ def main():
         img, end_y = build_slide(runs, fmt=args.fmt, theme=theme, **kwargs)
         name = f"slide-{i:02d}.jpg"
         img.save(out / name, "JPEG", quality=95)
+        names.append(name)
         overflow = " ⚠ POSIBLE OVERFLOW (acorta el texto)" if end_y > LAYOUTS[args.fmt]["limit"] else ""
         print(f"{name}  {img.width}x{H}  tema={theme}  (texto termina en y={end_y:.0f}){overflow}")
+    if args.fmt == "carrusel" and not args.no_music:
+        add_music(out, names, args.seconds, Path(args.spec).read_text(encoding="utf-8"), args.track)
+
 
 if __name__ == "__main__":
     main()

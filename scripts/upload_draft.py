@@ -6,7 +6,8 @@ Uso:
   python scripts/upload_draft.py --recent      # lista los posts recientes (para no repetir temas)
   python scripts/upload_draft.py --settings    # posts por tipo en la tanda y hashtags fijos (panel → Ajustes)
 
-CARPETA contiene slide-01.jpg, slide-02.jpg... (o, en un reel, video.mp4) y meta.yaml con:
+CARPETA contiene slide-01.jpg, slide-02.jpg... (en un carrusel con música también slide-XX.mp4, que es
+lo que se sube; en un reel, video.mp4) y meta.yaml con:
   kind (carrusel | publicacion | historia | reel; por defecto carrusel), title, caption,
   hashtags (lista sin #) y, opcional, source_url. Una historia no lleva caption ni hashtags;
   un reel sí (y su vídeo, de 3 a 30 s, 9:16, H.264).
@@ -60,6 +61,7 @@ def main() -> int:
     parser.add_argument("--recent", action="store_true", help="listar los posts recientes y salir")
     parser.add_argument("--settings", action="store_true", help="mostrar los ajustes de la tanda y salir")
     parser.add_argument("--spec", type=Path, help="JSON de las slides (para mostrar su texto)")
+    parser.add_argument("--images", action="store_true", help="carrusel: subir los JPG, sin música")
     parser.add_argument("--keep", action="store_true", help="no borrar las imágenes locales tras subir")
     args = parser.parse_args()
 
@@ -98,7 +100,9 @@ def main() -> int:
     if not args.folder:
         parser.error("indica CARPETA o usa --recent / --settings")
 
-    images = sorted(args.folder.glob("slide-*.jpg")) or sorted(args.folder.glob("video.mp4"))
+    jpgs = sorted(args.folder.glob("slide-*.jpg"))
+    videos = [] if args.images else sorted(args.folder.glob("slide-*.mp4"))  # carrusel con música
+    images = videos or jpgs or sorted(args.folder.glob("video.mp4"))
     meta_path = args.folder / "meta.yaml"
     if not images or not meta_path.exists():
         print(f"{args.folder}: hacen falta slide-XX.jpg (o video.mp4) y meta.yaml.", file=sys.stderr)
@@ -124,10 +128,13 @@ def main() -> int:
         print(f"[FALLO] {resp.status_code}: {body.get('error')}", file=sys.stderr)
         return 1
 
-    what = "vídeo" if images[0].suffix == ".mp4" else f"{len(images)} slide(s)"
+    if images[0].name == "video.mp4":
+        what = "vídeo"
+    else:
+        what = f"{len(images)} slide(s)" + (" con música" if videos else "")
     print(f"[SUBIDO] {what}. Revísalo y apruébalo en: {body['url']}")
     if not args.keep:
-        for path in (*images, meta_path):
+        for path in {*images, *jpgs, *videos, meta_path}:
             path.unlink(missing_ok=True)
         try:
             args.folder.rmdir()  # solo si ha quedado vacía

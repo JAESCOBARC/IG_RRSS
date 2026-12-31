@@ -130,6 +130,11 @@ Escribe el spec JSON y genera las imágenes en el **directorio temporal**
 python .claude/skills/carruseles-app/scripts/carousel_gen.py <tmp>/spec.json <tmp>/post --format carrusel|publicacion|historia
 ```
 
+**Carrusel con música (por defecto):** el script crea además `slide-XX.mp4` (8 s por slide, tramos seguidos de
+una misma pista original; 5 pistas, se elige sola o con `--track 1-5`). `upload_draft.py` sube los vídeos. Los
+JPG sirven para revisar. Solo si el servidor rechaza el carrusel con «no es un JPEG» (app sin desplegar), sube
+con `--images` y avisa al usuario de que salió sin música. Publicaciones e historias van sin música.
+
 (`--format` por defecto es `carrusel`. Con `publicacion` o `historia` el JSON lleva
 exactamente 1 slide; el script lo comprueba.)
 
@@ -182,7 +187,7 @@ Crea `<tmp>/post/meta.yaml` con estos campos:
   alto (`excel`, `productividad`), de nicho medio (`buscarv`, `tablasdinamicas`,
   `powerquery`) y de intención de búsqueda (`buscandotrabajo`,
   `entrevistadetrabajo`, `cursodeexcel`).
-- Música: los Reels de esta skill llevan pista original sin derechos (ver «Formatos»). El audio en
+- Música: los Reels y carruseles de esta skill llevan pista original sin derechos (ver «Formatos»). El audio en
   tendencia de Instagram no se puede elegir por API; si el usuario quiere otro, que lo cambie él en
   Instagram tras publicar.
 

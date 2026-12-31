@@ -55,14 +55,17 @@ def publish(image_urls: list[str], caption: str, user_id: str, token: str, kind:
         container = api_call("POST", f"{user_id}/media", token,
                              image_url=image_urls[0], caption=caption)["id"]
     else:
-        children = [api_call("POST", f"{user_id}/media", token,
-                             image_url=url, is_carousel_item="true")["id"] for url in image_urls]
+        videos = any(url.endswith(".mp4") for url in image_urls)    # carrusel con música
+        attempts = VIDEO_POLL_ATTEMPTS if videos else POLL_ATTEMPTS
+        children = [api_call("POST", f"{user_id}/media", token, is_carousel_item="true",
+                             **({"media_type": "VIDEO", "video_url": url} if url.endswith(".mp4")
+                                else {"image_url": url}))["id"] for url in image_urls]
         for child in children:
-            wait_until_ready(child, token)
+            wait_until_ready(child, token, attempts)
         container = api_call("POST", f"{user_id}/media", token, media_type="CAROUSEL",
                              children=",".join(children), caption=caption)["id"]
     if kind != "reel":
-        wait_until_ready(container, token)
+        wait_until_ready(container, token, VIDEO_POLL_ATTEMPTS if image_urls[0].endswith(".mp4") else POLL_ATTEMPTS)
     media_id = api_call("POST", f"{user_id}/media_publish", token, creation_id=container)["id"]
     permalink = ""
     try:
