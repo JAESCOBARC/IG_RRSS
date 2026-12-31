@@ -22,6 +22,19 @@ escenas.json: lista de 2-8 escenas (suman 6-30 s):
   "seconds": 4                         // opcional (por defecto 4; entre 2 y 10)
 }
 
+Escena DEMO (hoja de cálculo animada): si la escena lleva "sheet", se ve la tabla, la fórmula se
+escribe letra a letra, se marcan las filas que cumplen y aparece el resultado. Lleva "runs" (título
+corto, 1-3 líneas) y dura normalmente 6-10 s. Sin "body" ni "cta_text". Ejemplo completo en
+references/reel-demo.json.
+"sheet": {
+  "columns": ["Vendedor", "Zona", "Ventas"],     // 2-4 columnas; la fila 1 de la hoja
+  "rows": [["Ana", "Norte", "1.200"], ...],      // 2-6 filas de datos (desde la fila 2)
+  "formula": "=FILTRAR(A2:C6;B2:B6=\\"Norte\\")",
+  "highlight": [0, 2],                           // opcional: índices (desde 0) de las filas que cumplen
+  "result_cell": "E2",                           // celda donde se escribe la fórmula
+  "result": [["Ana", "Norte", "1.200"], ...]     // 1-4 filas; el generador NO calcula: deben ser correctas
+}
+
 Requiere: pip install pillow numpy imageio-ffmpeg   (imageio-ffmpeg trae su propio ffmpeg)
 """
 import argparse
@@ -29,6 +42,7 @@ import json
 import subprocess
 import sys
 import wave
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -176,6 +190,121 @@ def build_scene(sdef, theme_name):
     return bg, sprites, t + 0.1 + ANIM, end_y
 
 
+TYPE_START, CPS = 0.8, 14.0              # s antes de escribir la fórmula y caracteres por segundo
+GUTTER, ROW_H = 70, 72                    # columna de números de fila y alto de fila
+XL_HEAD, XL_LINE, XL_INK = "#E6E6E6", "#BDBDBD", "#111111"
+
+
+def cell_text(d, x, y, w, text, weight=cg.REGULAR_W, size=34, fill=XL_INK, center=False):
+    """Texto dentro de una celda; reduce el tamaño hasta que quepa."""
+    while size > 18 and cg.measure(text, weight, size) > w - 24:
+        size -= 1
+    tx = x + (w - cg.measure(text, weight, size)) / 2 if center else x + 14
+    cg.draw_text(d, tx, y + ROW_H / 2 + size * 0.36, text, weight, size, fill)
+
+
+def draw_grid(d, top, letters, first_row, header, rows, marked=()):
+    """Cuadrícula estilo hoja de cálculo. `header` puede ser None (resultado sin encabezado)."""
+    x0, x1 = cg.MARGIN, W - cg.MARGIN
+    cw = (x1 - x0 - GUTTER) / len(letters)
+    body = ([header] if header else []) + rows
+    height = ROW_H * (len(body) + 1)
+    d.rectangle([x0 * S, top * S, x1 * S, (top + height) * S], fill="#FFFFFF")
+    d.rectangle([x0 * S, top * S, x1 * S, (top + ROW_H) * S], fill=XL_HEAD)
+    d.rectangle([x0 * S, top * S, (x0 + GUTTER) * S, (top + height) * S], fill=XL_HEAD)
+    for i, row in enumerate(body):
+        y = top + ROW_H * (i + 1)
+        is_header = header is not None and i == 0
+        if i - (1 if header else 0) in marked and not is_header:
+            d.rectangle([(x0 + GUTTER) * S, y * S, x1 * S, (y + ROW_H) * S], fill=cg.LIME)
+        cell_text(d, x0, y, GUTTER, str(first_row + i), size=28, center=True)
+        for c, value in enumerate(row):
+            cell_text(d, x0 + GUTTER + c * cw, y, cw, str(value),
+                      weight=cg.BLACK_W if is_header else cg.REGULAR_W)
+    for c, letter in enumerate(letters):
+        cell_text(d, x0 + GUTTER + c * cw, top, cw, letter, cg.SEMIBOLD_W, 28, center=True)
+    for i in range(len(body) + 2):
+        d.line([x0 * S, (top + i * ROW_H) * S, x1 * S, (top + i * ROW_H) * S], fill=XL_LINE, width=S)
+    for x in [x0, x0 + GUTTER] + [x0 + GUTTER + cw * (c + 1) for c in range(len(letters))]:
+        d.line([x * S, top * S, x * S, (top + height) * S], fill=XL_LINE, width=S)
+    return top + height
+
+
+def build_demo(sdef, theme_name):
+    """Escena de hoja animada. Devuelve (función t -> fotograma, s en que todo está visible, fin_y)."""
+    T, sh = cg.THEMES[theme_name], sdef["sheet"]
+    cols, rows, result = sh["columns"], sh["rows"], sh["result"]
+    formula, marked = sh["formula"], tuple(sh.get("highlight", ()))
+    if not (2 <= len(cols) <= 4 and 2 <= len(rows) <= 6 and 1 <= len(result) <= 4):
+        sys.exit("La hoja lleva 2-4 columnas, 2-6 filas de datos y 1-4 filas de resultado.")
+
+    base = Image.new("RGB", (W * S, H * S), T["bg"])
+    d = ImageDraw.Draw(base)
+    cg.draw_text(d, cg.MARGIN, 300, "TRABAJO EN EXCEL", cg.SEMIBOLD_W, 26, T["text"], track=0.08)
+    size = 82
+    while True:
+        lines = [(ln, st) for txt, st in (tuple(r) for r in sdef["runs"])
+                 for ln in cg.wrap(txt, cg.BLACK_W, size, cg.MAX_W, cg.TRACK)]
+        if len(lines) <= 3 or size <= 54:
+            break
+        size -= 2
+    y = 350 + size * 0.9
+    for ln, style in lines:
+        cg.draw_text(d, cg.MARGIN, y, ln, cg.BLACK_W, size,
+                     T["text"] if style == "bold" else T["accent"], track=cg.TRACK)
+        y += size * 1.04
+    bar_top = int(max(y - size * 0.5, 600))
+    grid_top = bar_top + 110
+    letters = "ABCD"[:len(cols)]
+    grid_end = draw_grid(d, grid_top, letters, 1, cols, rows)
+
+    cell = sh.get("result_cell", "E2")
+    first_col, first_row = ord(cell[0]) - ord("A"), int(cell[1:])
+    result_letters = [chr(ord("A") + first_col + i) for i in range(len(result[0]))]
+    label_y, result_top = grid_end + 60, grid_end + 84
+    end_y = result_top + ROW_H * (len(result) + 1)
+
+    fsize = 38
+    while fsize > 22 and cg.measure(formula, cg.SEMIBOLD_W, fsize) > cg.MAX_W - 140:
+        fsize -= 1
+
+    typed_at = TYPE_START + len(formula) / CPS
+    mark_at = typed_at + 0.3
+    result_at = mark_at + 0.6
+    settled = result_at + 0.25 * len(result) + ANIM
+
+    cache = {}
+
+    def state(chars, lit, shown):
+        img = base.copy()
+        dd = ImageDraw.Draw(img)
+        if lit:
+            draw_grid(dd, grid_top, letters, 1, cols, rows, marked)
+        dd.rounded_rectangle([cg.MARGIN * S, bar_top * S, (W - cg.MARGIN) * S, (bar_top + 84) * S],
+                             radius=14 * S, fill="#FFFFFF", outline=cg.LIME, width=4 * S)
+        cg.draw_text(dd, cg.MARGIN + 28, bar_top + 56, "fx", cg.SEMIBOLD_W, 38, "#6B6B6B")
+        fx = cg.MARGIN + 110
+        cg.draw_text(dd, fx, bar_top + 56, formula[:chars], cg.SEMIBOLD_W, fsize, XL_INK)
+        if chars < len(formula):
+            cx = fx + cg.measure(formula[:chars], cg.SEMIBOLD_W, fsize) + 4
+            dd.rectangle([cx * S, (bar_top + 20) * S, (cx + 3) * S, (bar_top + 64) * S], fill=XL_INK)
+        if shown:
+            cg.draw_text(dd, cg.MARGIN, label_y, f"Resultado en {cell}", cg.SEMIBOLD_W, 32, T["accent"])
+            visible = [r if i < shown else [""] * len(r) for i, r in enumerate(result)]
+            draw_grid(dd, result_top, result_letters, first_row, None, visible)
+        return img.resize((W, H), Image.LANCZOS)
+
+    def frame_at(t):
+        chars = int(min(max(t - TYPE_START, 0) * CPS, len(formula)))
+        shown = 0 if t < result_at else min(int((t - result_at) / 0.25) + 1, len(result))
+        key = (chars, t >= mark_at, shown)
+        if key not in cache:
+            cache[key] = state(*key)
+        return cache[key].copy()
+
+    return frame_at, settled, end_y
+
+
 def render_frame(bg, sprites, t):
     frame = bg.copy()
     for (rgb, alpha, y_top), start in sprites:
@@ -227,13 +356,20 @@ def main():
     try:
         for i, (sdef, dur) in enumerate(zip(scenes, durations), start=1):
             theme = sdef.get("theme") or ("lima" if i == len(scenes) else ("negro" if i % 2 else "tinta"))
-            bg, sprites, settled, end_y = build_scene(sdef, theme)
-            warn = " ⚠ POSIBLE OVERFLOW (acorta el texto)" if end_y > L["limit"] else ""
+            demo = "sheet" in sdef
+            if demo:
+                theme = sdef.get("theme") or "negro"
+                frame_at, settled, end_y = build_demo(sdef, theme)
+                limit = H - 250
+            else:
+                bg, sprites, settled, end_y = build_scene(sdef, theme)
+                frame_at, limit = partial(render_frame, bg, sprites), L["limit"]
+            warn = " ⚠ POSIBLE OVERFLOW (acorta el texto)" if end_y > limit else ""
             bar = cg.THEMES[theme]["accent"] if theme != "lima" else cg.BLACK
-            late = " ⚠ el texto aún está entrando cuando acaba la escena" if settled > dur else ""
+            late = " ⚠ el texto aún está entrando cuando acaba la escena" if settled > dur - (1.0 if demo else 0.0) else ""
             print(f"escena {i}: {dur:g} s  tema={theme}  (texto termina en y={end_y:.0f}){warn}{late}")
             for f in range(int(round(dur * FPS))):
-                frame = render_frame(bg, sprites, f / FPS)
+                frame = frame_at(f / FPS)
                 x = int(W * min((elapsed + f / FPS) / total, 1.0))
                 if x:
                     ImageDraw.Draw(frame).rectangle([0, 250, x, 256], fill=bar)

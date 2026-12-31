@@ -36,6 +36,14 @@ licencia. `--no-music` deja el vídeo con pista silenciosa. Estructura de un bue
 de ≤ 8 palabras (se decide en 2 s si se sigue viendo); 1-3 escenas intermedias con una idea cada una; última =
 CTA con la web (lleva `cta_text`; la píldora de la web aparece sola). 3-6 escenas de 3-5 s funcionan bien.
 
+**Reel demo (formato por defecto):** los Reels enseñan Excel funcionando, no texto publicitario. Usa escenas
+con `"sheet"` (hoja animada: tabla → la fórmula se escribe → se marcan filas → resultado); el formato está en la
+cabecera de `reel_gen.py` y hay un ejemplo completo en `references/reel-demo.json`. Estructura: 1) demo con el
+problema como título (es el gancho: nada de portada solo de texto), 2) demo de una variación («¿Otra zona?
+Cambia una palabra»), 3) cierre breve con CTA (3-4 s). Total 15-20 s. El generador **no calcula**: comprueba
+a mano que `highlight` y `result` son lo que devolvería Excel en español (separador `;`) y di en el caption la
+versión necesaria (p. ej. FILTRAR: Excel 365 o 2021). El caption termina invitando a guardar o enviar el truco.
+
 ## Principio de trabajo: AUTONOMÍA TOTAL en la creación
 
 El usuario no quiere elegir entre variantes ni aprobar cada slide. **Genera un
@@ -216,11 +224,11 @@ rutina programada de los lunes, genera las piezas que fijan los **Ajustes** del 
    léelo como «el total de los ajustes».
 1. **Contexto:** ejecuta `python scripts/upload_draft.py --recent` para ver los posts
    de las últimas semanas (tipo, título y URL). Necesita `IG_APP_URL` (y la clave, ver paso 7).
-2. **URLs al azar:** obtén una por cada pieza que use URL (carrusel, historia y reel;
+2. **URLs al azar:** obtén una por cada pieza que use URL (carrusel e historia;
    la publicación es un truco de Excel y no necesita) con `python scripts/pick_urls.py N`
-   (no las elijas tú: el script es el que sortea; si hay menos URLs que piezas, se repiten
+   (el Reel demo tampoco; no las elijas tú: el script es el que sortea; si hay menos URLs que piezas, se repiten
    las mínimas, con ángulos distintos). Con los ajustes por defecto: la primera es para el
-   **carrusel**, la segunda para la **historia** y la tercera para el **Reel**. Si una URL no está en `references/urls.md`, saca el dolor, la keyword y
+   **carrusel** y la segunda para la **historia**. Si una URL no está en `references/urls.md`, saca el dolor, la keyword y
    el CTA real de la propia página (`WebFetch`) y aplica la fórmula «[acción concreta] en
    trabajoenexcel.com». En la tanda semanal no modifiques archivos del repo.
 3. **Las 4 piezas:**
@@ -228,8 +236,11 @@ rutina programada de los lunes, genera las piezas que fijan los **Ajustes** del 
    - **Publicación de una imagen** (`publicacion`): un truco o dato útil de Excel, con
      la web al final.
    - **Historia** (`historia`): promoción breve de la segunda URL.
-   - **Reel** (`reel`): vídeo animado de 15-25 s sobre la tercera URL (dolor → solución → CTA),
-     con `reel_gen.py` y música original.
+   - **Reel** (`reel`): **demo animada de un truco de Excel** de 15-20 s (ver «Reel demo»), con
+     `reel_gen.py` y música original. No necesita URL (`source_url`: `https://www.trabajoenexcel.com/`).
+     Si los ajustes piden varios, cada uno con una función o problema distinto.
+     Los Reels **no se omiten**: si faltan librerías, ejecuta `pip install -r requirements.txt`; si aun así
+     falla la generación, dilo en el resumen con el error.
 4. **Ángulos distintos:** entre las 4 de la tanda y respecto a los recientes: no repitas
    el mismo dolor, gancho, truco ni ejemplo de las últimas 3-4 semanas (en los trucos de
    Excel, no repitas la función o el atajo). Varía el objetivo (alcance / conexión / venta).

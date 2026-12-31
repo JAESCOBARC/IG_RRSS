@@ -1,0 +1,153 @@
+[
+  {
+    "runs": [
+      [
+        "Deja de filtrar",
+        "bold"
+      ],
+      [
+        "y copiar a mano",
+        "italic"
+      ]
+    ],
+    "sheet": {
+      "columns": [
+        "Vendedor",
+        "Zona",
+        "Ventas"
+      ],
+      "rows": [
+        [
+          "Ana",
+          "Norte",
+          "1.200"
+        ],
+        [
+          "Luis",
+          "Sur",
+          "950"
+        ],
+        [
+          "Marta",
+          "Norte",
+          "1.780"
+        ],
+        [
+          "Pablo",
+          "Sur",
+          "1.100"
+        ],
+        [
+          "Eva",
+          "Norte",
+          "860"
+        ]
+      ],
+      "formula": "=FILTRAR(A2:C6;B2:B6=\"Norte\")",
+      "highlight": [
+        0,
+        2,
+        4
+      ],
+      "result_cell": "E2",
+      "result": [
+        [
+          "Ana",
+          "Norte",
+          "1.200"
+        ],
+        [
+          "Marta",
+          "Norte",
+          "1.780"
+        ],
+        [
+          "Eva",
+          "Norte",
+          "860"
+        ]
+      ]
+    },
+    "seconds": 8
+  },
+  {
+    "runs": [
+      [
+        "¿Otra zona?",
+        "bold"
+      ],
+      [
+        "Cambia una palabra",
+        "italic"
+      ]
+    ],
+    "sheet": {
+      "columns": [
+        "Vendedor",
+        "Zona",
+        "Ventas"
+      ],
+      "rows": [
+        [
+          "Ana",
+          "Norte",
+          "1.200"
+        ],
+        [
+          "Luis",
+          "Sur",
+          "950"
+        ],
+        [
+          "Marta",
+          "Norte",
+          "1.780"
+        ],
+        [
+          "Pablo",
+          "Sur",
+          "1.100"
+        ],
+        [
+          "Eva",
+          "Norte",
+          "860"
+        ]
+      ],
+      "formula": "=FILTRAR(A2:C6;B2:B6=\"Sur\")",
+      "highlight": [
+        1,
+        3
+      ],
+      "result_cell": "E2",
+      "result": [
+        [
+          "Luis",
+          "Sur",
+          "950"
+        ],
+        [
+          "Pablo",
+          "Sur",
+          "1.100"
+        ]
+      ]
+    },
+    "seconds": 6
+  },
+  {
+    "runs": [
+      [
+        "¿Cuál es tu",
+        "bold"
+      ],
+      [
+        "nivel de Excel?",
+        "italic"
+      ]
+    ],
+    "body": "FILTRAR está disponible en Excel 365 y 2021.",
+    "cta_text": "Haz el test gratis",
+    "seconds": 3.5
+  }
+]
