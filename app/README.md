@@ -36,6 +36,13 @@ En cada post en borrador o en cola, el botón **Publicar ahora** (con casilla de
 sin esperar al hueco y sin gastar ninguno. Un post fallido no se puede publicar así: primero se comprueba el perfil de
 Instagram y se reabre como borrador.
 
+## Generar tanda a mano
+El botón **Generar tanda** (página principal, solo admin) lanza la misma rutina de Claude de los lunes.
+Hay una pausa mínima de 30 minutos entre lanzamientos. Configuración, una sola vez:
+1. En <https://claude.ai/code/routines>, edita la rutina semanal → *Trigger* → **+** → **API**.
+2. Copia la **Fire URL** y pulsa **Generate token** (solo se muestra una vez).
+3. En Render → Environment añade `ROUTINE_FIRE_URL` y `ROUTINE_TOKEN`. No los pegues en el chat ni en el repo.
+
 ## Programación
 Se edita en el panel (**Programación**, solo administradores): añadir o eliminar huecos «día, hora, tipo»,
 la zona horaria y la tolerancia. Los cambios valen desde el siguiente aviso del programador, sin redesplegar.

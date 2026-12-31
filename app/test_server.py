@@ -25,6 +25,7 @@ os.environ.update(
 import db  # noqa: E402
 import guards  # noqa: E402
 import instagram  # noqa: E402
+import routine  # noqa: E402
 import schedule  # noqa: E402
 import server  # noqa: E402
 import urls_store  # noqa: E402
@@ -603,6 +604,53 @@ class CarruselConMusicaTests(Base):
         children = [c for c in calls if c.get("is_carousel_item")]
         self.assertEqual([(c["media_type"], c["video_url"]) for c in children],
                          [("VIDEO", "https://app/0.mp4"), ("VIDEO", "https://app/1.mp4")])
+
+
+class TandaManualTests(Base):
+    URL = "https://api.anthropic.com/v1/claude_code/routines/trig_1/fire"
+
+    def setUp(self):
+        super().setUp()
+        with db.connect() as conn:
+            db.execute(conn, "DELETE FROM kv WHERE key LIKE 'manual_batch%'")
+        patcher = mock.patch.dict(os.environ, {"ROUTINE_FIRE_URL": self.URL, "ROUTINE_TOKEN": "secreto"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.login()
+
+    def press(self, **form):
+        return self.client.post("/admin/batch/generate", data={"csrf": self.csrf(), "confirm": "on", **form},
+                                follow_redirects=True).get_data(as_text=True)
+
+    def csrf(self):
+        self.client.get("/")
+        with self.client.session_transaction() as s:
+            return s["csrf"]
+
+    def test_lanza_una_vez_y_no_duplica(self):
+        ok = mock.Mock(status_code=200, **{"json.return_value": {"claude_code_session_url": "https://claude.ai/code/s1"}})
+        with mock.patch.object(routine.requests, "post", return_value=ok) as post:
+            self.assertIn("Tanda en marcha", self.press())
+            self.assertIn("menos de 30 minutos", self.press())
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args[0], self.URL)
+        self.assertIn("https://claude.ai/code/s1", self.client.get("/").get_data(as_text=True))
+
+    def test_error_permite_reintentar_y_no_muestra_el_token(self):
+        bad = mock.Mock(status_code=401, **{"json.return_value": {"error": {"message": "token secreto inválido"}}})
+        with mock.patch.object(routine.requests, "post", return_value=bad) as post:
+            html = self.press()
+            self.press()
+        self.assertIn("401", html)
+        self.assertNotIn("secreto", html)
+        self.assertEqual(post.call_count, 2)
+
+    def test_sin_confirmar_o_sin_configurar_no_llama(self):
+        with mock.patch.object(routine.requests, "post") as post:
+            self.press(confirm="")
+            os.environ["ROUTINE_FIRE_URL"] = "https://otro-sitio.example/fire"
+            self.assertIn("Sin configurar", self.press())
+        post.assert_not_called()
 
 
 class ReelTests(Base):

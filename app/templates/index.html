@@ -46,6 +46,25 @@
 </div>
 {% endif %}
 
+{% if batch %}
+<section class="card">
+  <h2>Generar tanda ahora</h2>
+  {% if batch.configured %}
+  <p class="muted">Claude crea {{ batch.total }} borradores según <a href="{{ url_for('settings_page') }}">Ajustes</a>. No se publica nada sin tu aprobación. Consume uso de tu plan de Claude.</p>
+  <form method="post" action="{{ url_for('batch_generate') }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="check"><input type="checkbox" name="confirm" required> Quiero generar una tanda ahora.</label>
+    <button class="btn primary" type="submit">Generar tanda</button>
+  </form>
+  {% if batch.at %}
+  <p class="muted small">Última tanda manual: {{ batch.at | fmt }}{% if batch.url %} · <a href="{{ batch.url }}" rel="noopener noreferrer">ver la sesión</a>{% endif %}.</p>
+  {% endif %}
+  {% else %}
+  <p class="muted">Sin configurar: faltan <code>ROUTINE_FIRE_URL</code> y <code>ROUTINE_TOKEN</code> en Render (ver <code>app/README.md</code>).</p>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if not groups.draft and not groups.approved and not groups.publishing and not groups.failed %}
 <section class="card empty">
   <h1>No hay nada pendiente</h1>

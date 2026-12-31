@@ -24,3 +24,7 @@ services:
         sync: false
       - key: IG_ACCESS_TOKEN
         sync: false
+      - key: ROUTINE_FIRE_URL
+        sync: false
+      - key: ROUTINE_TOKEN
+        sync: false

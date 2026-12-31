@@ -27,6 +27,7 @@ import accounts
 import db
 import guards
 import instagram
+import routine
 import schedule
 import schedule_store
 import settings_store
@@ -55,6 +56,7 @@ KIND_RULES = {
 }
 TOKEN_REFRESH_DAYS = 20
 STUCK_MINUTES = 10
+MANUAL_BATCH_MINUTES = 30  # pausa mínima entre dos tandas lanzadas a mano
 TICK_STALE_HOURS = 2  # sin avisos del programador durante más de esto -> se avisa en el panel
 
 def utcnow() -> dt.datetime:
@@ -359,13 +361,54 @@ def index():
             "FROM posts p ORDER BY p.created_at DESC LIMIT 100"))
         refreshed = db.kv_get(conn, "ig_token_refreshed_at")
         queue = _queue_context(conn)
+        batch = None
+        if current_user()["role"] == "admin":
+            batch = {"configured": routine.configured(), "at": db.kv_get(conn, "manual_batch_at"),
+                     "url": db.kv_get(conn, "manual_batch_url"), "total": sum(settings_store.get_batch(conn).values())}
     for r in rows:
         head = r.pop("head")
         r["is_video"] = head is not None and bytes(head) == b"ftyp"
     groups = {s: [r for r in rows if r["status"] == s]
               for s in ("draft", "approved", "publishing", "failed", "published", "rejected")}
     groups["approved"].sort(key=lambda r: r["approved_at"] or "")
-    return render_template("index.html", groups=groups, refreshed=refreshed, queue=queue)
+    return render_template("index.html", groups=groups, refreshed=refreshed, queue=queue, batch=batch)
+
+
+@app.post("/admin/batch/generate")
+@admin_required
+def batch_generate():
+    """Lanza ya la rutina que genera la tanda. Solo crea borradores: nada se publica sin aprobarlo."""
+    check_csrf()
+    if request.form.get("confirm") != "on":
+        flash("Marca la casilla de confirmación para generar la tanda.", "error")
+        return redirect(url_for("index"))
+    if not routine.configured():
+        flash("El botón aún no está configurado en el servidor.", "error")
+        return redirect(url_for("index"))
+    stamp = utcnow().isoformat(timespec="seconds")
+    limit = (utcnow() - dt.timedelta(minutes=MANUAL_BATCH_MINUTES)).isoformat(timespec="seconds")
+    with db.connect() as conn:
+        db.execute(conn, ("INSERT INTO kv (key, value, updated_at) VALUES ('manual_batch_at', '', %s) "
+                          "ON CONFLICT (key) DO NOTHING"), (db.now(),))
+        claimed = db.query(conn, ("UPDATE kv SET value = %s, updated_at = %s "
+                                  "WHERE key = 'manual_batch_at' AND value < %s RETURNING key"),
+                           (stamp, db.now(), limit))
+    if not claimed:
+        flash(f"Ya lanzaste una tanda hace menos de {MANUAL_BATCH_MINUTES} minutos. Espera a que lleguen "
+              "los borradores.", "error")
+        return redirect(url_for("index"))
+    try:
+        link = routine.fire()
+    except routine.RoutineError as exc:
+        if not exc.maybe_started:  # seguro que no arrancó: se puede reintentar ya
+            with db.connect() as conn:
+                db.kv_set(conn, "manual_batch_at", "")
+        flash(str(exc), "error")
+    else:
+        with db.connect() as conn:
+            db.kv_set(conn, "manual_batch_url", link)
+        flash("Tanda en marcha. Los borradores irán apareciendo aquí en unos minutos.", "ok")
+    return redirect(url_for("index"))
 
 
 def _load_post(conn, pid: str) -> dict:
